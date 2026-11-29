@@ -31,7 +31,8 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
   El escenario B saldría igual que A y nadie se entera.
   *Arreglo:* si el escenario traía modificaciones y no se aplicó ninguna, avisar fuerte (o abortar con error claro, a decidir).
 
-- [ ] **P0-4. Tiempo máximo en dos lugares.**
+- [X
+] **P0-4. Tiempo máximo en dos lugares.**
   `crear_sumo_config` tiene `end=7200` fijo y `simulation_engine` calcula `duracion + drenaje`. Coinciden solo porque hoy `duracion=3600`.
   *Arreglo:* calcularlo una vez en `main` (`duracion + drenaje`) y pasarlo a ambos. Validar también `fin_s <= duracion_segundos`.
 

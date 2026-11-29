@@ -12,6 +12,7 @@ Archivos que escribe en la carpeta del escenario:
 El retraso por semáforo NO se guarda aquí: se devuelve a quien llama
 (main.py) para que lo integre en indicadores.json.
 """
+import math
 import json
 import uuid
 from pathlib import Path
@@ -108,6 +109,17 @@ def _resumir_semaforos(acumulado, nombres):
 # ---------------------------------------------------------------------------
 # Trayectorias (para la animación)
 # ---------------------------------------------------------------------------
+VALOR_INVALIDO = -1e8    # TraCI devuelve -1073741824 cuando una variable no está disponible (p. ej. teletransporte)
+
+
+def _repetir_ultimo_punto(tr):
+    """
+    Sin posición válida se repite el último punto con velocidad 0. No se puede saltar un punto:
+    el frontend reconstruye el tiempo como t0 + índice × paso, y saltarlo desfasaría el resto.
+    """
+    if tr is not None:
+        tr[2].append([tr[2][-1][0], tr[2][-1][1], 0.0])
+
 
 def _muestrear_trayectorias(conn, t_sim, trayectorias, bbox):
     """
@@ -116,20 +128,28 @@ def _muestrear_trayectorias(conn, t_sim, trayectorias, bbox):
     """
     for vid, r in conn.vehicle.getAllSubscriptionResults().items():
         x, y = r[tc.VAR_POSITION]
+        velocidad = r[tc.VAR_SPEED]
+        tr = trayectorias.get(vid)
+
+        if min(x, y, velocidad) < VALOR_INVALIDO:
+            _repetir_ultimo_punto(tr)
+            continue
+
         lon, lat = conn.simulation.convertGeo(x, y)      # regresa (lon, lat)
+        if not (math.isfinite(lon) and math.isfinite(lat)):
+            _repetir_ultimo_punto(tr)
+            continue
 
         bbox[0] = min(bbox[0], lat)     # s
         bbox[1] = min(bbox[1], lon)     # w
         bbox[2] = max(bbox[2], lat)     # n
         bbox[3] = max(bbox[3], lon)     # e
 
-        tr = trayectorias.get(vid)
         if tr is None:
             es_camion = 1 if r[tc.VAR_TYPE] == "camion" else 0
             tr = trayectorias[vid] = [t_sim, es_camion, []]
-        tr[2].append([round(lon, 5), round(lat, 5), round(r[tc.VAR_SPEED], 1)])
-
-
+        tr[2].append([round(lon, 5), round(lat, 5), round(velocidad, 1)])
+        
 # ---------------------------------------------------------------------------
 # Utilidades
 # ---------------------------------------------------------------------------

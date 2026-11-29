@@ -20,6 +20,8 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from data_generators import generar_rutas_aleatorias
+
 NO_VIALES = ("internal", "crossing", "walkingarea")
 
 # Mismos valores que los tipos de data_generators.py
@@ -34,74 +36,98 @@ TIPOS_VEHICULO = {
 # =====================================================================
 # PUNTO DE ENTRADA
 # =====================================================================
-def generar_demanda(escenario, ruta_red, carpeta, herramientas):
-    """Regresa la ruta del .rou.xml del escenario (flujos explícitos o, si no hay, viajes aleatorios)."""
-    if not escenario.get("flujos"):
-        from data_generators import generar_rutas_aleatorias
-        return generar_rutas_aleatorias(
-            herramientas["random_trips"], ruta_red, escenario["demanda_vehicular"], carpeta,
-            porcentaje_pesados=escenario.get("porcentaje_pesados", 0))
+def generar_demanda(escenario, ruta_red, carpeta, herramientas,semilla):
+    """
+    Regresa la ruta del archivo .rou.xml del escenario
+    """
 
-    ruta_rou, _ = generar_flujos(
-        escenario["flujos"], ruta_red, carpeta,
-        inicio_s=escenario.get("inicio_s", 0), fin_s=escenario.get("fin_s", 3600),
-        porcentaje_pesados_global=escenario.get("porcentaje_pesados", 0))
+    # Modo aleatorio
+    if escenario["modo"] == "aleatorio":
+        return generar_rutas_aleatorias(
+            herramientas["random_trips"],
+            ruta_red,
+            escenario["demanda_vehicular"],
+            carpeta,
+            semilla= semilla,
+            tiempo_insercion= escenario["duracion_segundos"],
+            porcentaje_pesados= escenario["porcentaje_pesados"]
+        )
+
+    # Modo flujos
+    ruta_rou = generar_flujos(
+        escenario["flujos"],
+        ruta_red,
+        carpeta
+    )
+
     return ruta_rou
 
 
-def generar_flujos(flujos, ruta_red, carpeta, inicio_s=0, fin_s=3600, porcentaje_pesados_global=0,
-                   nombre_archivo="demanda.rou.xml"):
-    """Valida los flujos, calcula sus rutas y escribe el .rou.xml. Regresa (ruta_rou, reporte)."""
-    carpeta = Path(carpeta)
+
+def generar_flujos(flujos,ruta_red,carpeta,nombre_archivo="demanda.rou.xml"):
+
     reporte = {"aplicados": [], "rechazados": []}
     red = _leer_red(ruta_red)
 
     usados = set()
     for flujo in flujos:
-        plan = _planear_flujo(flujo, red, porcentaje_pesados_global, inicio_s, fin_s, usados, reporte)
+
+        #Modificado
+        plan = _planear_flujo(flujo, red,usados,reporte)
         if plan:
             reporte["aplicados"].append(plan)
 
     _guardar_reporte(carpeta, reporte)
     _imprimir_reporte(reporte)
-    if not reporte["aplicados"]:
-        raise ValueError("Ningún flujo se pudo aplicar: "
-                         + "; ".join(f"{r['id']}: {r['motivo']}" for r in reporte["rechazados"]))
 
+    if not reporte["aplicados"]:
+        raise ValueError("Ningún flujo se pudo aplicar: " + "; ".join(f"{r['id']}: {r['motivo']}" for r in reporte["rechazados"]))
+
+    # Ruta donde escribir el archivo rou.xml
     ruta_rou = carpeta / nombre_archivo
-    _escribir_rou(reporte["aplicados"], inicio_s, fin_s, ruta_rou)
-    return ruta_rou, reporte
+    
+    _escribir_rou(reporte["aplicados"],ruta_rou)
+    
+    return ruta_rou
 
 
 # =====================================================================
 # PLANEAR: validar un flujo y calcular su ruta
 # =====================================================================
-def _planear_flujo(f, red, pct_global, inicio_s, fin_s, usados, reporte):
-    """Regresa el plan del flujo (dict) o None si se rechaza (y lo anota en el reporte)."""
-    origen, destino = f.get("origen"), f.get("destino")
-    fid = _limpiar_id(f.get("id") or f"{origen}_{destino}")
+
+def _planear_flujo(flujos,red,usados,reporte):
+
+    """Regresa el plan del flujo (dict) o None si se rechaza  y lo anota en el reporte ."""
+
+    origen, destino = flujos.get("origen"), flujos.get("destino")
+    fid = _limpiar_id(flujos.get("id") or f"{origen}_{destino}")
     rechazar = lambda motivo: reporte["rechazados"].append({"id": fid, "motivo": motivo})
 
     if fid in usados:
         return rechazar("el id del flujo está repetido")
     usados.add(fid)
 
+    # Comprobar que los vehiculos por hora y el porcentaje pesados sean valores validos
     try:
-        total = float(f["vehiculos_por_hora"])
-        pct = float(f.get("porcentaje_pesados", pct_global))
+        total = float(flujos["vehiculos_por_hora"])
+        pct = float(flujos["porcentaje_pesados"])
+
     except (KeyError, TypeError, ValueError):
         return rechazar("faltan o no son números 'vehiculos_por_hora' / 'porcentaje_pesados'")
+
     if total <= 0:
         return rechazar("vehiculos_por_hora debe ser mayor que 0")
+    
     if not 0 <= pct <= 100:
         return rechazar("porcentaje_pesados debe estar entre 0 y 100")
-    if fin_s <= inicio_s:
-        return rechazar("el fin de la ventana debe ser posterior al inicio")
+    
 
-    puntos = [origen, *f.get("via", []), destino]
+    puntos = [origen, *flujos.get("via", []), destino]
     faltantes = [p for p in puntos if p not in red["largo"]]
+    
     if faltantes:
         return rechazar(f"estos tramos no existen en la red: {faltantes}")
+    
     if origen == destino:
         return rechazar("el origen y el destino son el mismo tramo")
 
@@ -109,14 +135,20 @@ def _planear_flujo(f, red, pct_global, inicio_s, fin_s, usados, reporte):
     autos_h = total - camiones_h
     vclass = "truck" if camiones_h > 0 else "passenger"
     ruta, problema = _ruta_por_puntos(red, puntos, vclass)
+    
     if ruta is None:
         return rechazar(problema)
 
-    return {"id": fid, "origen": origen, "destino": destino, "ruta": ruta,
-            "vehiculos_por_hora": total, "porcentaje_pesados": pct,
-            "autos_por_hora": autos_h, "camiones_por_hora": camiones_h,
-            "esperados": round(total * (fin_s - inicio_s) / 3600)}
-
+    return {
+        "id": fid, 
+        "origen": origen, 
+        "destino": destino, 
+        "ruta": ruta,
+        "vehiculos_por_hora": total, "porcentaje_pesados": pct,
+        "autos_por_hora": autos_h, "camiones_por_hora": camiones_h,
+        "desde_s": flujos["desde_s"], "hasta_s": flujos["hasta_s"],
+        "esperados": round(total * (flujos["hasta_s"] - flujos["desde_s"]) / 3600)
+        }
 
 def _limpiar_id(texto):
     """Solo letras, números y guion bajo (el id forma parte del id de cada vehículo)."""
@@ -188,21 +220,29 @@ def _camino_mas_corto(red, a, b, vclass):
     return None
 
 
-# =====================================================================
-# ESCRIBIR EL .rou.xml
-# =====================================================================
-def _escribir_rou(planes, inicio_s, fin_s, ruta_rou):
+
+
+def _escribir_rou(planes,ruta_rou):
+
     lineas = ["<routes>"]
+
     for nombre, atributos in TIPOS_VEHICULO.items():
         lineas.append(f'    <vType id="{nombre}" ' + " ".join(f'{k}="{v}"' for k, v in atributos.items()) + "/>")
+    
     for p in planes:
         lineas.append(f'    <route id="r_{p["id"]}" edges="{" ".join(p["ruta"])}"/>')
+    
     for p in planes:
+        
         for tipo, por_hora in (("auto", p["autos_por_hora"]), ("camion", p["camiones_por_hora"])):
+            
             if por_hora > 0:
-                lineas.append(f'    <flow id="{p["id"]}__{tipo}" type="{tipo}" route="r_{p["id"]}" '
-                              f'begin="{inicio_s}" end="{fin_s}" vehsPerHour="{por_hora:g}" '
-                              f'departLane="free" departSpeed="max"/>')
+                lineas.append(
+                            f'<flow id="{p["id"]}__{tipo}" type="{tipo}" route="r_{p["id"]}" '
+                            f'begin="{p["desde_s"]}" end="{p["hasta_s"]}" vehsPerHour="{por_hora:g}" '
+                            f'departLane="free" departSpeed="max"/>'
+                            )
+                
     lineas.append("</routes>")
     Path(ruta_rou).write_text("\n".join(lineas) + "\n", encoding="utf-8")
 

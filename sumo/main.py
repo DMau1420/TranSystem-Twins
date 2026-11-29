@@ -25,6 +25,7 @@ from data_generators import descargar_red
 from data_generators import conversor_osm_to_netxml
 from data_generators import conversor_net_to_geojson
 
+from escenario_normalizar import normalizar_escenario, DRENAJE_S
 from escenario_demanda import generar_demanda, indicadores_por_flujo
 from scenario_builder import construir_red_escenario
 
@@ -145,6 +146,9 @@ def simular_escenario(escenario, red_base, herramientas, semilla_corrida=None):
     
     semilla_usada = semilla if semilla_corrida is None else semilla_corrida
 
+    # Normalizar el escenario para obteenr las horas y flujos correctos
+    escenario = normalizar_escenario(escenario)  
+
     print(f"Simulando escenario '{escenario['nombre']}' (semilla {semilla_usada})...")
 
     carpeta_del_escenario = carpeta_escenario(escenario["proyecto_id"], escenario["id"])
@@ -157,13 +161,31 @@ def simular_escenario(escenario, red_base, herramientas, semilla_corrida=None):
         modificaciones_semaforos=escenario.get("modificaciones_semaforos"),
     )
 
-    archivo_rutas = generar_demanda(escenario, archivo_red_escenario, carpeta_del_escenario, herramientas)
+    archivo_rutas = generar_demanda(
+        escenario, 
+        archivo_red_escenario, 
+        carpeta_del_escenario, 
+        herramientas,
+        semilla=semilla_usada
+    )
 
-    archivo_config = crear_sumo_config(archivo_red_escenario, archivo_rutas, carpeta_del_escenario)
+    archivo_config = crear_sumo_config(
+        archivo_red_escenario, 
+        archivo_rutas, 
+        carpeta_del_escenario,
+        tiempo_maximo=escenario["tope_s"],
+        semilla= semilla_usada
+        )
+    
+    salida = ejecutar_simulacion(
+        sumoBinary,
+        archivo_config, 
+        carpeta_del_escenario, 
+        duracion_segundos=escenario["fin_demanda_s"],
+        tiempo_drenaje=DRENAJE_S,
+        semilla=semilla_usada, 
+    )
 
-    duracion = escenario.get("duracion_segundos", 7200)  # TODO: definir esto en el esquema del escenario
-
-    salida = ejecutar_simulacion(sumoBinary, archivo_config, carpeta_del_escenario, duracion_segundos=duracion, semilla=semilla_usada)
 
     if salida is None or salida["archivo_resultados"] is None:
         print("La simulación no produjo resultados; no se guarda resultado.")
@@ -216,19 +238,16 @@ PROYECTO_PRUEBA = {
     "geojson_url": None,
 }
 
-ESCENARIO_PRUEBA = {        # el escenario A probado (entrada 8640976#10 del cluster de prueba)
+# Este es el nuevo escenario con la duracion de los flujos
+ESCENARIO_PRUEBA = {
     "id": 21,
     "proyecto_id": 3,
     "nombre": "A: Actual",
     "modificaciones_edges": [],
     "modificaciones_semaforos": [],
-    "demanda_vehicular": 800,
-    "duracion_segundos": 3600,
-    "inicio_s": 0,
-    "fin_s": 3600,
-    "porcentaje_pesados": 10,
     "flujos": [{"id": "via", "origen": "8640976#9", "destino": "126678383#0",
-                "vehiculos_por_hora": 800, "porcentaje_pesados": 10}],
+                "vehiculos_por_hora": 800, "porcentaje_pesados": 10,
+                "desde_s": 0, "hasta_s": 3600}],
 }
 
 
