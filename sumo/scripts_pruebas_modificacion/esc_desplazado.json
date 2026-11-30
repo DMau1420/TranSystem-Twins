@@ -1,0 +1,7 @@
+{
+    "id": 91, "proyecto_id": 3, "nombre": "Prueba reloj",
+    "modificaciones_edges": [], "modificaciones_semaforos": [],
+    "flujos": [{"id": "via", "origen": "8640976#9", "destino": "126678383#0",
+                "vehiculos_por_hora": 800, "porcentaje_pesados": 10,
+                "desde_s": 28800, "hasta_s": 32400}]
+}

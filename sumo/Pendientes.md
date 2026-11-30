@@ -31,8 +31,7 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
   El escenario B saldría igual que A y nadie se entera.
   *Arreglo:* si el escenario traía modificaciones y no se aplicó ninguna, avisar fuerte (o abortar con error claro, a decidir).
 
-- [X
-] **P0-4. Tiempo máximo en dos lugares.**
+- [X] **P0-4. Tiempo máximo en dos lugares.**
   `crear_sumo_config` tiene `end=7200` fijo y `simulation_engine` calcula `duracion + drenaje`. Coinciden solo porque hoy `duracion=3600`.
   *Arreglo:* calcularlo una vez en `main` (`duracion + drenaje`) y pasarlo a ambos. Validar también `fin_s <= duracion_segundos`.
 
@@ -64,7 +63,7 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
 
 - [ ] **P1-1. Una sola corrida por escenario.** Correr 3-5 semillas en los escenarios clave y reportar promedio e intervalo.
 - [ ] **P1-2. La semilla de la demanda aleatoria está fija (42).** `main` solo pasa la semilla a SUMO, no a `randomTrips`; con varias semillas la demanda aleatoria sería idéntica. (Los flujos son determinísticos.)
-- [ ] **P1-3. La demanda aleatoria ignora `inicio_s`, `fin_s` y `duracion_segundos`** (`tiempo_insercion=3600` fijo).
+- [] **P1-3. La demanda aleatoria ignora `inicio_s`, `fin_s` y `duracion_segundos`** (`tiempo_insercion=3600` fijo).
 - [ ] **P1-4. Nivel de servicio basado en `timeLoss` de toda la ruta.** El HCM usa retraso por control en la intersección. Declararlo o calcularlo con el retraso del semáforo.
 - [ ] **P1-5. Retraso por semáforo solo cuenta los últimos 100 m.** Subestima colas largas (tu fila máxima fue de 163 m). Leer `zona_aproximacion_m` desde `resumen_ejecucion.json` y copiarlo en `calcular_indicadores`, para quitar la duplicación con `reporte.py`.
 - [ ] **P1-6. Política para teletransportes.** Tu corrida de prueba tuvo 5. Decidir si se marca "no confiable" o solo se avisa.

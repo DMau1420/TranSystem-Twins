@@ -1,0 +1,5 @@
+{
+    "id": 92, "proyecto_id": 3, "nombre": "Prueba aleatoria",
+    "modificaciones_edges": [], "modificaciones_semaforos": [],
+    "demanda_vehicular": 800, "porcentaje_pesados": 10, "duracion_segundos": 3600
+}

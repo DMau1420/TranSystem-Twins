@@ -60,8 +60,9 @@ def escenario_aleatorio(rng, modificaciones_semaforos=None):
         "nombre": f"Escenario de prueba (seed={SEED})",
         "modificaciones_edges": [],
         "modificaciones_semaforos": modificaciones_semaforos or [],
-        "demanda_vehicular": rng.randint(50, 300),
-        "duracion_segundos": 900,  # corto para que el test sea rápido
+        "flujos": [{"id": "via", "origen": "8640976#9", "destino": "126678383#0",
+            "vehiculos_por_hora": 800, "porcentaje_pesados": 10,
+            "desde_s": 28800, "hasta_s": 32400}]
     }
 
 
@@ -70,7 +71,6 @@ def escenario_aleatorio(rng, modificaciones_semaforos=None):
 def test_pipeline_completo(herramientas, red_base, carpeta_prueba, modificaciones):
     rng = random.Random(SEED)
     escenario = escenario_aleatorio(rng, modificaciones)
-    print(f"\nDemanda aleatoria: {escenario['demanda_vehicular']} (seed={SEED})")
 
     indicadores = simular_escenario(escenario, red_base, herramientas)
 
