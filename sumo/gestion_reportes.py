@@ -21,6 +21,13 @@ from utils import carpeta_escenario, carpeta_proyecto
 
 ARCHIVO = "indicadores.json"
 
+# Poner la hora en los reportes
+def _hora(segundos):
+    """Segundos desde la medianoche -> 'HH:MM'."""
+    s = int(segundos)
+    return f"{s // 3600 % 24:02d}:{s % 3600 // 60:02d}"
+
+
 
 def describir_configuracion(escenario):
 
@@ -31,17 +38,24 @@ def describir_configuracion(escenario):
 
     flujos = escenario.get("flujos")
 
+    reloj = escenario.get("reloj_inicio_s") or 0     # hora real que corresponde al segundo 0
+
     if flujos:
         for f in flujos:
             porcentaje = f.get("porcentaje_pesados", escenario.get("porcentaje_pesados", 0))
+            horario = ""
+            if f.get("desde_s") is not None and f.get("hasta_s") is not None:
+                horario = f", de {_hora(f['desde_s'] + reloj)} a {_hora(f['hasta_s'] + reloj)}"
             lineas.append(f"Flujo '{f.get('id', '?')}': de {f.get('origen')} a {f.get('destino')}, "
-                        f"{f.get('vehiculos_por_hora', 0):g} veh/h ({porcentaje:g} % pesados).")
+                        f"{f.get('vehiculos_por_hora', 0):g} veh/h ({porcentaje:g} % pesados){horario}.")
 
     elif escenario.get("demanda_vehicular") is not None:
         lineas.append(f"Demanda aleatoria de {escenario['demanda_vehicular']} veh/h ({escenario.get('porcentaje_pesados', 0):g} % pesados).")
 
-    if escenario.get("duracion_segundos"):
-        lineas.append(f"Duración simulada: {escenario['duracion_segundos'] / 60:.0f} min.")
+    duracion = escenario.get("fin_demanda_s") or escenario.get("duracion_segundos")
+
+    if duracion:
+        lineas.append(f"Duración simulada: {duracion / 60:.0f} min.")
 
     for m in escenario.get("modificaciones_edges") or []:
 
@@ -147,4 +161,4 @@ def generar_reporte(proyecto_id, ids, ruta_pdf=None, titulo=None, zona=None):
     return generar_reporte_pdf(
         resultados, nombres[0], ruta_pdf, titulo=titulo, configuraciones=configuraciones, zona=zona,
         semilla=semillas.pop() if len(semillas) == 1 else None,
-        duracion_s=guardados[0]["escenario"].get("duracion_segundos"))
+        duracion_s=(guardados[0]["escenario"].get("fin_demanda_s") or guardados[0]["escenario"].get("duracion_segundos")))
