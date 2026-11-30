@@ -12,6 +12,11 @@ import xml.etree.ElementTree as ET
 from escenario_conexiones import problemas_al_reducir
 
 
+MAX_VELOCIDAD_KMH = 110 # Limite en MX
+
+TOLERANCIA_KMH = 0.1   # el GeoJSON redondea la velocidad a 0.1 km/h; menos que eso no es un cambio
+
+
 # ---------------------------------------------------------------------
 # Utilidades
 # ---------------------------------------------------------------------
@@ -81,7 +86,11 @@ def planear_cambios(modificaciones, originales, raiz_tll, reporte):
         
         info = detalle.setdefault(via, {"tipo": "calle", "id": via})
 
+        velocidades.update(_plan_de_velocidad(m,tramos,via,reporte))
+
+
         plan = _plan_de_carriles(m, tramos, originales, raiz_tll, via, reporte)
+
         if plan:
             nuevos.update(plan)
             info["tramos"] = {t: list(p) for t, p in plan.items()}
@@ -113,6 +122,25 @@ def _plan_de_carriles(m, tramos, originales, raiz_tll, via, reporte):
     return plan
 
 
+def _plan_de_velocidad(m, tramos, via, reporte):
+    """
+    {tramo: (vía, km/h)} para esta vía, o {} si no se pidió velocidad o se rechaza.
+    La velocidad llega en km/h; aplicar_velocidades la convierte a m/s.
+    """
+    if m.get("velocidad_max") is None:
+        return {}
+    try:
+        kmh = float(m["velocidad_max"])
+    except (TypeError, ValueError):
+        _rechazar(reporte, via, f"velocidad_max debe ser un número (llegó {m['velocidad_max']!r})")
+        return {}
+    if not 0 < kmh <= MAX_VELOCIDAD_KMH:
+        _rechazar(reporte, via, f"velocidad_max debe estar entre 0 y {MAX_VELOCIDAD_KMH} km/h")
+        return {}
+    return {t: (via, kmh) for t in tramos}
+
+
+
 # ---------------------------------------------------------------------
 # APLICAR (escribe en el .edg.xml)
 # ---------------------------------------------------------------------
@@ -129,14 +157,20 @@ def aplicar_carriles(tramos_por_id, nuevos):
 def aplicar_velocidades(tramos_por_id, velocidades, detalle):
     """Velocidad en km/h -> m/s (SUMO usa m/s). También en los <lane> con velocidad propia."""
     for t, (via, kmh) in velocidades.items():
+
         tramo = tramos_por_id[t]
-        ms = kmh / 3.6
-        if abs(float(tramo.get("speed", 0)) - ms) > 0.01:
-            detalle[via]["velocidad_km_h"] = kmh                    # hubo cambio real
+
+        if abs(float(tramo.get("speed", 0)) * 3.6 - kmh) <= TOLERANCIA_KMH:
+            continue 
+
+        ms = kmh / 3.6              
+
         tramo.set("speed", f"{ms:.2f}")
+        
         for lane in tramo.findall("lane"):
             if lane.get("speed") is not None:                       # si no, pisaría la del tramo
-                lane.set("speed", f"{ms:.2f}")
+                lane.set("speed", ms)
+        detalle[via]["velocidad_km_h"] = kmh
 
 
 # ---------------------------------------------------------------------
