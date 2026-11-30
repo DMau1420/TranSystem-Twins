@@ -7,7 +7,7 @@ Salida:  PDF con descripción, tabla, gráficas, puntos críticos (semáforos), 
 """
 from datetime import datetime
 from pathlib import Path
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape,unescape
 
 from reportlab.graphics.charts.barcharts import VerticalBarChart
 from reportlab.graphics.shapes import Drawing, String
@@ -277,7 +277,7 @@ def _grafica(titulo, unidad, valores, nombres, color):
     g = VerticalBarChart()
     g.x, g.y, g.width, g.height = 1.2 * cm, 1.4 * cm, 6.9 * cm, 3.7 * cm
     g.data = [[valores[n] or 0 for n in nombres]]
-    g.categoryAxis.categoryNames = [n if len(n) <= 14 else n[:13] + "." for n in nombres]
+    g.categoryAxis.categoryNames = [n if len(n) <= 14 else n[:13] + "." for n in map(unescape, nombres)]
     g.categoryAxis.labels.fontSize = 7
     g.categoryAxis.labels.dy = -2
     g.valueAxis.labels.fontSize = 7
@@ -364,12 +364,29 @@ def generar_reporte_pdf(resultados, id_base, ruta_pdf, titulo=None, descripcione
     """
     if id_base not in resultados:
         raise ValueError(f"El escenario base '{id_base}' no está en los resultados")
+    
     un_solo = len(resultados) == 1
+
     titulo = titulo or ("Reporte técnico del escenario" if un_solo else "Evaluación de escenarios de operación vial")
-    descripciones, configuraciones = descripciones or {}, configuraciones or {}
+
+    titulo = escape(titulo)   
+    
+    resultados = {escape(n): r for n, r in resultados.items()}
+    
+    id_base = escape(id_base)
+    
+    descripciones = {escape(n): escape(d or "") for n, d in (descripciones or {}).items()}
+    
+    configuraciones = {escape(n): [escape(linea) for linea in lineas] for n, lineas in (configuraciones or {}).items()}
+    
+    zona = escape(zona) if zona else zona
+    
     comp = comparar_escenarios(resultados, id_base)
+    
     nombres = [id_base] + [n for n in resultados if n != id_base]
+    
     principal = _clave_principal(resultados)
+    
     num = iter(range(1, 20))
 
     ruta_pdf = _ruta_escribible(ruta_pdf)

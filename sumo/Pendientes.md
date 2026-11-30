@@ -19,7 +19,7 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
 
 ## P0: resultados engañosos o cosas que rompen lo prometido en la propuesta (días 1-3)
 
-- [ ] **P0-1. `velocidad_max` nunca se aplica.**
+- [X] **P0-1. `velocidad_max` nunca se aplica.**
   `planear_cambios` (escenario_calles.py) crea `velocidades = {}` y nunca lo llena. El frontend sí manda `velocidad_max` (km/h, igual que el GeoJSON) y el PDF lo describe como si se hubiera aplicado.
   *Arreglo:* llenar `velocidades[tramo] = (via, kmh)` en `planear_cambios`. `aplicar_velocidades` ya convierte a m/s.
 
@@ -51,7 +51,7 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
 - [X] **P0-7. `"--output.street-names true"` va como un solo argumento** en `scenario_builder._reconstruir_red` (en `data_generators` sí está bien).
   Solo afecta a escenarios *con modificaciones*. *Prueba:* un escenario con +1 carril y revisar si los semáforos salen con nombre de calle.
 
-- [ ] **P0-8. Nombres de escenario sin `escape` en `reporte.py`.**
+- [X] **P0-8. Nombres de escenario sin `escape` en `reporte.py`.**
   Un nombre con `&` o `<` rompe el PDF. Los nombres los escribe el usuario.
 
 - [ ] **P0-9. La recomendación automática del PDF no es confiable.**
@@ -96,7 +96,7 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
 - [ ] **P3-4.** La nota "una sola corrida" desaparece cuando las semillas difieren (está dentro de `if semilla is not None`).
 - [ ] **P3-5.** Casos límite: `StopIteration` en `_recomendacion` si falta la métrica principal; `Table([pares])` sin gráficas; `_ruta_escribible` deja un PDF vacío si el build falla.
 - [ ] **P3-6.** Acortar el id del cluster (ocupa tres renglones).
-- [ ] **P3-7.** Verificar la primera línea de `reporte.py`: en lo que pegaste el docstring abre con `""` (probablemente error de copiado).
+- [X] **P3-7.** Verificar la primera línea de `reporte.py`: en lo que pegaste el docstring abre con `""` (probablemente error de copiado).
 - [ ] **P3-8.** Si falta `resumen_ejecucion.json` (`termino_completo = None`), no se avisa nada.
 - [ ] **P3-9 (opcional).** Mapa del área en el PDF; la propuesta lo menciona en el producto final.
 
