@@ -23,11 +23,11 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
   `planear_cambios` (escenario_calles.py) crea `velocidades = {}` y nunca lo llena. El frontend sí manda `velocidad_max` (km/h, igual que el GeoJSON) y el PDF lo describe como si se hubiera aplicado.
   *Arreglo:* llenar `velocidades[tramo] = (via, kmh)` en `planear_cambios`. `aplicar_velocidades` ya convierte a m/s.
 
-- [ ] **P0-2. Los rechazos no llegan a nadie.**
+- [X] **P0-2. Los rechazos no llegan a nadie.**
   `reporte_cambios.json` y `reporte_demanda.json` quedan en disco. El PDF describe lo *pedido*, no lo *aplicado*.
   *Arreglo:* al guardar el escenario, meter los rechazos en `indicadores.json` (clave `"rechazados"`), mostrarlos en el PDF ("no aplicado: motivo") y mandarlos al frontend.
 
-- [ ] **P0-3. Si todo se rechaza, se simula la red base sin avisar.**
+- [X] **P0-3. Si todo se rechaza, se simula la red base sin avisar.**
   El escenario B saldría igual que A y nadie se entera.
   *Arreglo:* si el escenario traía modificaciones y no se aplicó ninguna, avisar fuerte (o abortar con error claro, a decidir).
 
@@ -78,7 +78,7 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
 
 ## P2: comparación y base elegible (día 4-5)
 
-- [ ] **P2-1.** `generar_reporte(..., id_base=None)`: reordenar `ids` para que el base quede primero; convertir ids a `int`; quitar repetidos.
+- [X] **P2-1.** `generar_reporte(..., id_base=None)`: reordenar `ids` para que el base quede primero; convertir ids a `int`; quitar repetidos.
 - [ ] **P2-2.** `comparar_escenarios`: llaves por **id** (nombres aparte). **No** lanzar error por menos de 2 escenarios (la ficha individual también la usa).
 - [ ] **P2-3.** Campo `mejoro_vs_base` (el signo del porcentaje no dice si mejoró) y lista de `advertencias` de comparabilidad (corrida incompleta, teletransportes, demanda distinta).
 - [ ] **P2-4.** Empates en `mejor_por_indicador`.

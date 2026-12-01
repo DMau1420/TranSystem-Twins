@@ -28,7 +28,6 @@ def _hora(segundos):
     return f"{s // 3600 % 24:02d}:{s % 3600 // 60:02d}"
 
 
-
 def describir_configuracion(escenario):
 
     """Líneas de texto con la configuración del escenario (para el reporte)."""
@@ -120,14 +119,22 @@ def cargar_resultado(proyecto_id, escenario_id):
     return json.loads(ruta.read_text(encoding="utf-8"))
 
 
-def generar_reporte(proyecto_id, ids, ruta_pdf=None, titulo=None, zona=None):
+def generar_reporte(proyecto_id, ids, ruta_pdf=None, titulo=None, zona=None, id_base=None):
     """
-    ids: lista de ids de escenario YA simulados. El primero es el base de la comparación.
+    ids: lista de ids de escenario YA simulados.
+    id_base: escenario contra el que se compara. Si no se da, es el primero de la lista.
     Regresa la ruta del PDF. Con un solo id genera la ficha del escenario.
     """
+    ids = list(dict.fromkeys(int(i) for i in ids))
 
     if not ids:
         raise ValueError("Falta al menos un escenario para el reporte")
+
+    if id_base is not None:
+        id_base = int(id_base)
+        if id_base not in ids:
+            raise ValueError(f"El escenario base {id_base} no está entre los escenarios del reporte")
+        ids = [id_base] + [i for i in ids if i != id_base]   # el base queda primero
 
     guardados = [cargar_resultado(proyecto_id, i) for i in ids]
 

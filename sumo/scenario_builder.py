@@ -20,6 +20,15 @@ import escenario_calles as calles
 import escenario_conexiones as conexiones
 import escenario_semaforos as semaforos
 
+
+class EscenarioSinCambios(RuntimeError):
+    """Se pidieron modificaciones y ninguna se pudo aplicar."""
+    def __init__(self, reporte):
+        self.reporte = reporte
+        motivos = "; ".join(f'{r["id"]}: {r["motivo"]}' for r in reporte["rechazados"][:5])
+        super().__init__(f"Ninguna modificación se pudo aplicar. {motivos}")
+
+
 # Los scripts de prueba (probar_conexiones.py, etc.) importan este nombre desde aquí
 _pertenece_a_via = calles.pertenece_a_via
 
@@ -49,7 +58,6 @@ def construir_red_escenario_con_reporte(netconvertBinary, ruta_net_base_proyecto
     modificaciones_edges:      [{"edge_id": "128255275", "carriles_extra": 1, "velocidad_max": 60}]
                                 carriles_extra: +N agrega, -N quita (por tramo). "carriles" (absoluto) sigue aceptado.
     modificaciones_semaforos:  [{"tls_id": "...", "fases": [{"indice": 0, "duracion": 45}]}]
-    semaforos_fijos:           True pasa TODOS los semáforos a tiempo fijo (sirve para una base comparable)
     reporte:                   {"aplicados": [...], "rechazados": [{"tipo","id","motivo"}], "resumen": {...}}
     """
     modificaciones_edges = modificaciones_edges or []
@@ -83,8 +91,7 @@ def construir_red_escenario_con_reporte(netconvertBinary, ruta_net_base_proyecto
     _guardar_reporte(carpeta, reporte)
     _imprimir_reporte(reporte)
     if not reporte["aplicados"]:
-        print("Ningún cambio se pudo aplicar: se usa la red base.")
-        return ruta_net_base_proyecto, reporte
+        raise EscenarioSinCambios(reporte)
 
     # 7) Reconstruir
     ruta_red = carpeta / nombre_salida

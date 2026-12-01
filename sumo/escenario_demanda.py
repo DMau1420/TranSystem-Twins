@@ -36,32 +36,24 @@ TIPOS_VEHICULO = {
 # =====================================================================
 # PUNTO DE ENTRADA
 # =====================================================================
-def generar_demanda(escenario, ruta_red, carpeta, herramientas,semilla):
-    """
-    Regresa la ruta del archivo .rou.xml del escenario
-    """
+def generar_demanda(escenario, ruta_red, carpeta, herramientas, semilla):
+    """Regresa (ruta del .rou.xml, lista de flujos rechazados)."""
 
     # Modo aleatorio
     if escenario["modo"] == "aleatorio":
-        return generar_rutas_aleatorias(
+        ruta = generar_rutas_aleatorias(
             herramientas["random_trips"],
             ruta_red,
             escenario["demanda_vehicular"],
             carpeta,
-            semilla= semilla,
-            tiempo_insercion= escenario["duracion_segundos"],
-            porcentaje_pesados= escenario["porcentaje_pesados"]
+            semilla=semilla,
+            tiempo_insercion=escenario["duracion_segundos"],
+            porcentaje_pesados=escenario["porcentaje_pesados"]
         )
+        return ruta, []
 
     # Modo flujos
-    ruta_rou = generar_flujos(
-        escenario["flujos"],
-        ruta_red,
-        carpeta
-    )
-
-    return ruta_rou
-
+    return generar_flujos(escenario["flujos"], ruta_red, carpeta)
 
 
 def generar_flujos(flujos,ruta_red,carpeta,nombre_archivo="demanda.rou.xml"):
@@ -88,7 +80,7 @@ def generar_flujos(flujos,ruta_red,carpeta,nombre_archivo="demanda.rou.xml"):
     
     _escribir_rou(reporte["aplicados"],ruta_rou)
     
-    return ruta_rou
+    return ruta_rou, reporte["rechazados"]
 
 
 # =====================================================================
@@ -101,8 +93,9 @@ def _planear_flujo(flujos,red,usados,reporte):
 
     origen, destino = flujos.get("origen"), flujos.get("destino")
     fid = _limpiar_id(flujos.get("id") or f"{origen}_{destino}")
-    rechazar = lambda motivo: reporte["rechazados"].append({"id": fid, "motivo": motivo})
 
+    rechazar = lambda motivo: reporte["rechazados"].append({"tipo": "flujo", "id": fid, "motivo": motivo})
+    
     if fid in usados:
         return rechazar("el id del flujo está repetido")
     usados.add(fid)

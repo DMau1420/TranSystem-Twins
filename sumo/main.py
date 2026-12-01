@@ -27,7 +27,7 @@ from data_generators import conversor_net_to_geojson
 
 from escenario_normalizar import normalizar_escenario, DRENAJE_S
 from escenario_demanda import generar_demanda, indicadores_por_flujo
-from scenario_builder import construir_red_escenario
+from scenario_builder import construir_red_escenario_con_reporte, EscenarioSinCambios
 
 from gestion_reportes import generar_reporte, guardar_escenario
 from indicadores import calcular_indicadores
@@ -101,7 +101,7 @@ def obtener_red_base(proyecto, herramientas):
     return importar_zona(proyecto, herramientas)
 
 
-def armar_indicadores(escenario, salida):
+def armar_indicadores(escenario, salida,rechazados=None):
     """
     Une en un solo diccionario todo lo que el reporte y el backend necesitan:
     - KPIs globales (de tripinfo.xml)
@@ -122,6 +122,8 @@ def armar_indicadores(escenario, salida):
         indicadores["flujos"] = indicadores_por_flujo(archivo)
 
     indicadores["semaforos"] = salida["semaforos"]
+    indicadores["rechazados"] = rechazados or []
+
     return indicadores
 
 
@@ -153,7 +155,7 @@ def simular_escenario(escenario, red_base, herramientas, semilla_corrida=None):
 
     carpeta_del_escenario = carpeta_escenario(escenario["proyecto_id"], escenario["id"])
 
-    archivo_red_escenario = construir_red_escenario(
+    archivo_red_escenario, reporte_cambios = construir_red_escenario_con_reporte(
         netconvertBinary,
         red_base["netxml_base_url"],
         carpeta_del_escenario,
@@ -161,13 +163,15 @@ def simular_escenario(escenario, red_base, herramientas, semilla_corrida=None):
         modificaciones_semaforos=escenario.get("modificaciones_semaforos"),
     )
 
-    archivo_rutas = generar_demanda(
+    archivo_rutas, rechazos_demanda = generar_demanda(
         escenario, 
         archivo_red_escenario, 
         carpeta_del_escenario, 
         herramientas,
         semilla=semilla_usada
     )
+
+    rechazados = reporte_cambios["rechazados"] + rechazos_demanda
 
     archivo_config = crear_sumo_config(
         archivo_red_escenario, 
@@ -191,7 +195,7 @@ def simular_escenario(escenario, red_base, herramientas, semilla_corrida=None):
         print("La simulación no produjo resultados; no se guarda resultado.")
         return None
 
-    indicadores = armar_indicadores(escenario, salida)
+    indicadores = armar_indicadores(escenario, salida, rechazados=rechazados)
 
     if indicadores is None:
         print("La simulación no produjo indicadores; no se guarda resultado.")
@@ -302,6 +306,11 @@ def main(argv=None):
         except Exception:
             pass
         return 1
+
+    except EscenarioSinCambios as e:
+        print(f"Escenario no simulado: {e}")
+        return 1
+    
 
     except Exception as e:
         print(f"Error fatal: {e}")
