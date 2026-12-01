@@ -1,0 +1,13 @@
+{
+  "id": 99,
+  "proyecto_id": 3,
+  "nombre": "Prueba rechazos",
+  "modificaciones_edges": [
+    {"edge_id": "NO_EXISTE_123", "carriles_extra": 1}
+  ],
+  "modificaciones_semaforos": [],
+  "flujos": [
+    {"id": "malo", "origen": "FALSO_1", "destino": "FALSO_2",
+     "vehiculos_por_hora": 500, "porcentaje_pesados": 0, "desde_s": 0, "hasta_s": 3600}
+  ]
+}
