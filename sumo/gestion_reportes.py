@@ -28,10 +28,11 @@ def _hora(segundos):
     return f"{s // 3600 % 24:02d}:{s % 3600 // 60:02d}"
 
 
-def describir_configuracion(escenario):
+def describir_configuracion(escenario, rechazados=None):
 
-    """Líneas de texto con la configuración del escenario (para el reporte)."""
+    "Líneas de texto con la configuración del escenario (para el reporte). Omite lo rechazado."""
 
+    no_aplicados = {str(r.get("id")) for r in (rechazados or [])}
 
     lineas = []
 
@@ -41,6 +42,10 @@ def describir_configuracion(escenario):
 
     if flujos:
         for f in flujos:
+
+            if str(f.get("id")) in no_aplicados:
+                continue
+
             porcentaje = f.get("porcentaje_pesados", escenario.get("porcentaje_pesados", 0))
             horario = ""
             if f.get("desde_s") is not None and f.get("hasta_s") is not None:
@@ -57,6 +62,9 @@ def describir_configuracion(escenario):
         lineas.append(f"Duración simulada: {duracion / 60:.0f} min.")
 
     for m in escenario.get("modificaciones_edges") or []:
+
+        if str(m.get("edge_id")) in no_aplicados:
+            continue
 
         donde = f"tramos {', '.join(m['tramos'])}" if m.get("tramos") else f"vía {m.get('edge_id')} (todos sus tramos)"
 
@@ -75,6 +83,10 @@ def describir_configuracion(escenario):
 
 
     for m in escenario.get("modificaciones_semaforos") or []:
+
+        if str(m.get("tls_id")) in no_aplicados:
+            continue
+
 
         for fase in m.get("fases", []):
 
@@ -149,7 +161,7 @@ def generar_reporte(proyecto_id, ids, ruta_pdf=None, titulo=None, zona=None, id_
             nombre = f"{nombre} ({esc.get('id')})"
 
         resultados[nombre] = g["indicadores"]
-        configuraciones[nombre] = describir_configuracion(esc)
+        configuraciones[nombre] = describir_configuracion(esc, g["indicadores"].get("rechazados"))
 
     nombres = list(resultados)
 

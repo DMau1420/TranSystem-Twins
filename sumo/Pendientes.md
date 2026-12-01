@@ -90,7 +90,7 @@ Contexto: el servidor se está refactorizando (flujos, semilla, trayectorias), a
 
 ## P3: PDF (día 5)
 
-- [ ] **P3-1.** Sección de cambios no aplicados (depende de P0-2).
+- [X] **P3-1.** Sección de cambios no aplicados (depende de P0-2).
 - [ ] **P3-2.** Sección de flujos: esperados vs. completados y espera por flujo.
 - [ ] **P3-3.** Gráficas: "N/D" se pinta como 0, etiquetas cortadas a 14 caracteres (dos escenarios parecidos se ven iguales), no escala con 5+ escenarios.
 - [ ] **P3-4.** La nota "una sola corrida" desaparece cuando las semillas difieren (está dentro de `if semilla is not None`).

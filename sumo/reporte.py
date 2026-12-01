@@ -68,6 +68,15 @@ def _mejora(fila, n):
         return None
     return cambio if fila["mas_es_mejor"] else -cambio
 
+def _bloque_rechazados(resultados, nombres):
+    """Párrafos 'no aplicado: motivo' de cada escenario (lista vacía si no hubo rechazos)."""
+    items = []
+    for n in nombres:
+        for r in resultados[n].get("rechazados") or []:
+            items.append(Paragraph(
+                f"- <b>{n}</b>: {escape(str(r.get('tipo', 'cambio')))} "
+                f"{escape(str(r.get('id', '?')))}, no aplicado: {escape(str(r.get('motivo', '')))}", AVISO))
+    return items
 
 # ---------------------------------------------------------------------
 # Semáforos (puntos críticos)
@@ -405,6 +414,16 @@ def generar_reporte_pdf(resultados, id_base, ruta_pdf, titulo=None, descripcione
         for linea in configuraciones.get(n, []):
             h.append(Paragraph("- " + linea, PEQ))
         h.append(Spacer(1, 5))
+
+
+    # Seccion de rechazados
+    rechazados = _bloque_rechazados(resultados, nombres)
+    
+    if rechazados:
+        h.append(Paragraph(f"{next(num)}. Cambios no aplicados", H2))
+        h += rechazados
+        h.append(Paragraph("Estos cambios se pidieron pero no se simularon: los resultados no los incluyen.", PEQ))
+
 
     h.append(Paragraph(f"{next(num)}. {'Indicadores' if un_solo else 'Comparación de indicadores'}", H2))
     h.append(_tabla(comp, resultados, nombres))
