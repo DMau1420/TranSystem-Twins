@@ -881,12 +881,43 @@ def test_gemelo_digital_mqtt_y_get():
         assert match[0]["frontera_entrada"] == "F05"
         assert match[0]["frontera_salida"] == "F05"
         assert match[0]["duracion_segundos"] == 44
+
+        # Exportar histórico a CSV
+        export_res = client.get("/gemelo-digital/exportar-csv?id_sensor=SEN001")
+        assert export_res.status_code == 200
+        assert "text/csv" in export_res.headers["content-type"]
+        assert "datos_gemelo_digital.csv" in export_res.headers["content-disposition"]
+        assert sample_id in export_res.text
+
+        # Re-importar mismo CSV -> detecta duplicado
+        imp_dup = client.post(
+            "/gemelo-digital/importar-csv",
+            files={"file": ("datos.csv", export_res.text.encode("utf-8"), "text/csv")},
+        )
+        assert imp_dup.status_code == 200
+        assert imp_dup.json()["duplicados"] >= 1
+        assert imp_dup.json()["insertados"] == 0
+
+        # Importar registro nuevo vía CSV
+        csv_nuevo = (
+            "id_registro,id_sensor,id_geocerca,tipo_geocerca,clasificacion_sict,"
+            "fecha_hora_inicio,fecha_hora_fin,frontera_entrada,frontera_salida,duracion_segundos\n"
+            "SEN001_20261207_132016_CSV1,SEN001,GEO001,INTERSECCION,C3,"
+            "2026-12-07 13:20:16,2026-12-07 13:20:46,F01,F03,30\n"
+        )
+        imp_ok = client.post(
+            "/gemelo-digital/importar-csv",
+            files={"file": ("nuevo.csv", csv_nuevo.encode("utf-8"), "text/csv")},
+        )
+        assert imp_ok.status_code == 200
+        assert imp_ok.json() == {"total_filas": 1, "insertados": 1, "duplicados": 0, "errores": []}
     finally:
         db = session_local()
-        row = db.query(DatosGemeloDigital).filter(DatosGemeloDigital.id_registro == sample_id).first()
-        if row:
-            db.delete(row)
-            db.commit()
+        for rid in (sample_id, "SEN001_20261207_132016_CSV1"):
+            row = db.query(DatosGemeloDigital).filter(DatosGemeloDigital.id_registro == rid).first()
+            if row:
+                db.delete(row)
+        db.commit()
         db.close()
 
 

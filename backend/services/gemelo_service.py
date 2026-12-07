@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import logging
 import os
@@ -10,6 +12,7 @@ import time
 from pathlib import Path
 
 import paho.mqtt.client as mqtt
+from fastapi import HTTPException, status
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -65,6 +68,138 @@ class GemeloService:
             .limit(limit)
             .all()
         )
+
+    @staticmethod
+    def exportar_csv(
+        db: Session,
+        id_sensor: str | None = None,
+        id_geocerca: str | None = None,
+    ) -> str:
+        query = db.query(DatosGemeloDigital)
+        if id_sensor:
+            query = query.filter(DatosGemeloDigital.id_sensor == id_sensor)
+        if id_geocerca:
+            query = query.filter(DatosGemeloDigital.id_geocerca == id_geocerca)
+        registros = query.order_by(DatosGemeloDigital.fecha_hora_inicio.desc()).all()
+
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow([
+            "id_registro",
+            "id_sensor",
+            "id_geocerca",
+            "tipo_geocerca",
+            "clasificacion_sict",
+            "fecha_hora_inicio",
+            "fecha_hora_fin",
+            "frontera_entrada",
+            "frontera_salida",
+            "duracion_segundos",
+        ])
+        for r in registros:
+            writer.writerow([
+                r.id_registro,
+                r.id_sensor,
+                r.id_geocerca,
+                r.tipo_geocerca,
+                r.clasificacion_sict,
+                r.fecha_hora_inicio.strftime("%Y-%m-%d %H:%M:%S") if r.fecha_hora_inicio else "",
+                r.fecha_hora_fin.strftime("%Y-%m-%d %H:%M:%S") if r.fecha_hora_fin else "",
+                r.frontera_entrada,
+                r.frontera_salida,
+                r.duracion_segundos,
+            ])
+        return output.getvalue()
+
+    @staticmethod
+    def importar_csv(db: Session, contenido: bytes) -> dict:
+        try:
+            texto = contenido.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El archivo CSV debe estar codificado en UTF-8.",
+            )
+
+        reader = csv.DictReader(io.StringIO(texto))
+        columnas_requeridas = {
+            "id_registro",
+            "id_sensor",
+            "id_geocerca",
+            "tipo_geocerca",
+            "clasificacion_sict",
+            "fecha_hora_inicio",
+            "fecha_hora_fin",
+            "frontera_entrada",
+            "frontera_salida",
+            "duracion_segundos",
+        }
+        if not reader.fieldnames:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El archivo CSV está vacío o no tiene encabezados.",
+            )
+
+        encabezados = {col.strip() for col in reader.fieldnames if col}
+        faltantes = sorted(columnas_requeridas - encabezados)
+        if faltantes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Faltan columnas requeridas en el CSV: {', '.join(faltantes)}",
+            )
+
+        total_filas = 0
+        validos: list[CreateDatoGemelo] = []
+        errores: list[dict] = []
+        vistos_en_csv: set[str] = set()
+        duplicados = 0
+
+        for idx, raw_row in enumerate(reader, start=2):
+            total_filas += 1
+            limpia = {
+                k.strip(): (v.strip() if isinstance(v, str) else v)
+                for k, v in raw_row.items()
+                if k is not None
+            }
+            try:
+                dato = CreateDatoGemelo(**limpia)
+            except (ValidationError, ValueError, TypeError) as exc:
+                errores.append({"fila": idx, "error": str(exc)})
+                continue
+
+            if dato.id_registro in vistos_en_csv:
+                duplicados += 1
+                continue
+            vistos_en_csv.add(dato.id_registro)
+            validos.append(dato)
+
+        insertados = 0
+        if validos:
+            ids_candidatos = [d.id_registro for d in validos]
+            existentes = {
+                r[0]
+                for r in db.query(DatosGemeloDigital.id_registro)
+                .filter(DatosGemeloDigital.id_registro.in_(ids_candidatos))
+                .all()
+            }
+            nuevos = []
+            for d in validos:
+                if d.id_registro in existentes:
+                    duplicados += 1
+                else:
+                    nuevos.append(DatosGemeloDigital(**d.model_dump()))
+
+            if nuevos:
+                db.add_all(nuevos)
+                db.commit()
+                insertados = len(nuevos)
+
+        return {
+            "total_filas": total_filas,
+            "insertados": insertados,
+            "duplicados": duplicados,
+            "errores": errores,
+        }
 
 
 def _broker_disponible(host: str, port: int, timeout: float = 0.3) -> bool:
