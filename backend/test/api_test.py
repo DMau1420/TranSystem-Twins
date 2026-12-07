@@ -833,6 +833,64 @@ def test_simulacion_rest_y_websocket_con_jwt_mock_sumo():
 
 
 # ====================================
+# Tests para Gemelo Digital (MQTT -> BD + GET)
+# ====================================
+
+def test_gemelo_digital_mqtt_y_get():
+    from types import SimpleNamespace
+    from models.md_gemelo import DatosGemeloDigital
+    from services.gemelo_service import on_message
+
+    sample_id = "SEN001_20261207_132016_TEST"
+    sample_payload = {
+        "id_registro": sample_id,
+        "id_sensor": "SEN001",
+        "id_geocerca": "GEO002",
+        "tipo_geocerca": "UN_SENTIDO",
+        "clasificacion_sict": "T3S2",
+        "fecha_hora_inicio": "2026-12-07 13:20:16",
+        "fecha_hora_fin": "2026-12-07 13:21:00",
+        "frontera_entrada": "F05",
+        "frontera_salida": "F05",
+        "duracion_segundos": 44,
+    }
+
+    db = session_local()
+    existing = db.query(DatosGemeloDigital).filter(DatosGemeloDigital.id_registro == sample_id).first()
+    if existing:
+        db.delete(existing)
+        db.commit()
+    db.close()
+
+    try:
+        fake_msg = SimpleNamespace(
+            payload=json.dumps(sample_payload).encode("utf-8"),
+            topic="transystem/datos_gemelo_digital",
+        )
+        on_message(None, None, fake_msg)
+        # Reenvío duplicado no debe lanzar excepción ni fallar
+        on_message(None, None, fake_msg)
+
+        res = client.get("/gemelo-digital/?id_sensor=SEN001&id_geocerca=GEO002")
+        assert res.status_code == 200
+        rows = res.json()
+        match = [r for r in rows if r["id_registro"] == sample_id]
+        assert len(match) == 1
+        assert match[0]["tipo_geocerca"] == "UN_SENTIDO"
+        assert match[0]["clasificacion_sict"] == "T3S2"
+        assert match[0]["frontera_entrada"] == "F05"
+        assert match[0]["frontera_salida"] == "F05"
+        assert match[0]["duracion_segundos"] == 44
+    finally:
+        db = session_local()
+        row = db.query(DatosGemeloDigital).filter(DatosGemeloDigital.id_registro == sample_id).first()
+        if row:
+            db.delete(row)
+            db.commit()
+        db.close()
+
+
+# ====================================
 # Limpieza Final: Eliminación de Usuario
 # ====================================
 

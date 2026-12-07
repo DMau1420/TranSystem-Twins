@@ -1,104 +1,149 @@
 """
 simulador_vehiculos.py
------------------------
-Simulador de flujo vehicular por minuto.
+----------------------
+Simulador de detecciones vehiculares por geocerca y clasificación SICT.
+Publica cada evento vía MQTT al tópico configurado (por defecto 'transystem/datos_gemelo_digital').
 
-Genera un número aleatorio de vehículos (0–12) cada intervalo aleatorio
-de 0 a 60 segundos y lo publica vía MQTT al tópico
-'transystem/vehiculos_por_minuto'.
-
-Puede ejecutarse de forma standalone o importarse como módulo.
-
-Uso standalone:
-    python simulador_vehiculos.py
+Se inicia automáticamente en background junto con la API FastAPI (lifespan),
+o puede ejecutarse de forma independiente:
+    uv run python simulador_vehiculos.py
 """
 
 import asyncio
 import json
 import logging
-import random
+import os
 from datetime import datetime
+from random import choice, randint, sample
+from time import sleep
 
 import paho.mqtt.client as mqtt
 
-# ── Configuración ──────────────────────────────────────────────────────────────
-BROKER_HOST = "localhost"
-BROKER_PORT = 1883
-TOPIC = "transystem/vehiculos_por_minuto"
-CLIENT_ID = "simulador_vehiculos_publisher"
+logger = logging.getLogger(__name__)
 
-MIN_VEHICULOS = 0
-MAX_VEHICULOS = 12
-MIN_INTERVALO = 0    # segundos
-MAX_INTERVALO = 60   # segundos (1 minuto)
+BROKER_HOST = os.getenv("MQTT_BROKER_HOST", "localhost")
+BROKER_PORT = int(os.getenv("MQTT_BROKER_PORT", "1883"))
+TOPIC = os.getenv("MQTT_TOPIC", "transystem/datos_gemelo_digital")
+CLIENT_ID = f"simulador_vehiculos_publisher_{os.getpid()}"
 
-# Silencia paho-mqtt
-logging.getLogger("paho").setLevel(logging.CRITICAL)
+geocerca01 = {"id": "GEO001", "tipo": "INTERSECCION", "frontera": ["F01", "F02", "F03", "F04"]}
+geocerca02 = {"id": "GEO002", "tipo": "UN_SENTIDO", "frontera": ["F05"]}
+lista_sict = ["T3S3", "T3S2R4", "T3S2", "C3", "C2", "B3", "B2", "A"]
 
 
-# ── Cliente MQTT ───────────────────────────────────────────────────────────────
+def _preparar_inicio_evento(cont: int) -> tuple[dict, int]:
+    fr = choice([geocerca01, geocerca02])
+    dt = datetime.now()
+    id_date = dt.strftime("%Y%m%d_%H%M%S")
 
-def crear_cliente_mqtt() -> mqtt.Client:
-    """Crea y configura el cliente MQTT publicador (sin callbacks verbosos)."""
+    id_sensor = "SEN001"
+    id_registro = f"{id_sensor}_{id_date}_{cont:04d}"
+    id_geocerca = fr["id"]
+    tipo_geocerca = fr["tipo"]
+    clasificacion_sict = choice(lista_sict)
+    fecha_inicio = dt.strftime("%Y-%m-%d %H:%M:%S")
+
+    if len(fr["frontera"]) >= 2:
+        frontera_entrada, frontera_salida = sample(fr["frontera"], 2)
+    else:
+        frontera_entrada = fr["frontera"][0]
+        frontera_salida = fr["frontera"][0]
+
+    duracion = randint(2, 180)
+    parcial = {
+        "id_registro": id_registro,
+        "id_sensor": id_sensor,
+        "id_geocerca": id_geocerca,
+        "tipo_geocerca": tipo_geocerca,
+        "clasificacion_sict": clasificacion_sict,
+        "fecha_hora_inicio": fecha_inicio,
+        "frontera_entrada": frontera_entrada,
+        "frontera_salida": frontera_salida,
+        "duracion_segundos": duracion,
+    }
+    return parcial, duracion
+
+
+def _finalizar_evento(parcial: dict) -> dict:
+    return {
+        **parcial,
+        "fecha_hora_fin": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def _formatear_evento(evento: dict) -> str:
+    return (
+        f"{evento['id_registro']} | {evento['id_sensor']} | {evento['id_geocerca']} | "
+        f"{evento['tipo_geocerca']} | {evento['clasificacion_sict']} | {evento['fecha_hora_inicio']} | "
+        f"{evento['fecha_hora_fin']} | {evento['frontera_entrada']} | {evento['frontera_salida']} | "
+        f"{evento['duracion_segundos']}"
+    )
+
+
+async def iniciar_simulador_async() -> None:
+    """Inicia el publicador MQTT en background sin bloquear el event loop de FastAPI."""
+    client = mqtt.Client(
+        client_id=f"{CLIENT_ID}_bg",
+        protocol=mqtt.MQTTv5,
+        callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+    )
+    client.connect_async(BROKER_HOST, BROKER_PORT, keepalive=60)
+    client.loop_start()
+    logger.info("Simulador MQTT iniciado hacia %s:%d (tópico: %s)", BROKER_HOST, BROKER_PORT, TOPIC)
+
+    cont = 0
+    try:
+        while True:
+            cont += 1
+            parcial, duracion = _preparar_inicio_evento(cont)
+            await asyncio.sleep(duracion)
+            evento = _finalizar_evento(parcial)
+            client.publish(TOPIC, json.dumps(evento), qos=1)
+            logger.info("Evento simulado publicado: %s", _formatear_evento(evento))
+    except asyncio.CancelledError:
+        logger.info("Simulador MQTT detenido.")
+        raise
+    finally:
+        client.loop_stop()
+        client.disconnect()
+
+
+def ejecutar_simulador() -> None:
+    """Ejecución síncrona standalone por consola."""
     client = mqtt.Client(
         client_id=CLIENT_ID,
         protocol=mqtt.MQTTv5,
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     )
-    return client
-
-
-# ── Bucle de simulación ────────────────────────────────────────────────────────
-
-async def bucle_simulacion(client: mqtt.Client) -> None:
-    """Genera y publica datos de vehículos en intervalos aleatorios."""
-    while True:
-        vehiculos = random.randint(MIN_VEHICULOS, MAX_VEHICULOS)
-        intervalo = random.uniform(MIN_INTERVALO, MAX_INTERVALO)
-
-        payload = json.dumps({
-            "vehiculos_por_minuto": vehiculos,
-            "timestamp": datetime.now().isoformat(),
-        })
-
-        client.publish(TOPIC, payload, qos=1)
-
-        print(f"[{datetime.now().strftime('%H:%M:%S')}]  {vehiculos} vehículo(s) — esperando {intervalo:.1f}s")
-
-        await asyncio.sleep(intervalo)
-
-
-# ── Función principal ──────────────────────────────────────────────────────────
-
-async def iniciar_simulador() -> None:
-    """Conecta al broker con reintentos y lanza el bucle de simulación."""
-    client = crear_cliente_mqtt()
-
-    # Reintentos con backoff exponencial hasta 30s
     reintento = 0
     while True:
         try:
             client.connect(BROKER_HOST, BROKER_PORT, keepalive=60)
             break
         except (ConnectionRefusedError, OSError):
-            espera = min(2 ** reintento, 30)
-            print(f"Broker no disponible. Reintentando en {espera}s...")
+            espera = min(2**reintento, 30)
+            print(f"Broker MQTT no disponible en {BROKER_HOST}:{BROKER_PORT}. Reintentando en {espera}s...")
             reintento += 1
-            await asyncio.sleep(espera)
+            sleep(espera)
 
     client.loop_start()
-
+    print(f"Conectado a MQTT {BROKER_HOST}:{BROKER_PORT} | Publicando en '{TOPIC}'")
+    cont = 0
     try:
-        await bucle_simulacion(client)
-    except asyncio.CancelledError:
-        pass
+        while True:
+            cont += 1
+            parcial, duracion = _preparar_inicio_evento(cont)
+            sleep(duracion)
+            evento = _finalizar_evento(parcial)
+            info = client.publish(TOPIC, json.dumps(evento), qos=1)
+            info.wait_for_publish()
+            print(_formatear_evento(evento))
+    except KeyboardInterrupt:
+        print("Simulador detenido manualmente.")
     finally:
         client.loop_stop()
         client.disconnect()
 
 
 if __name__ == "__main__":
-    try:
-        asyncio.run(iniciar_simulador())
-    except KeyboardInterrupt:
-        print("\nSimulador detenido.")
+    ejecutar_simulador()

@@ -20,6 +20,16 @@ services:
     networks:
       - transystem_net
 
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: transystem_mosquitto
+    restart: unless-stopped
+    command: ["sh", "-c", "printf 'listener 1883\\nallow_anonymous true\\n' > /tmp/mosquitto.conf && exec mosquitto -c /tmp/mosquitto.conf"]
+    ports:
+      - "1883:1883"
+    networks:
+      - transystem_net
+
   backend:
     build:
       context: ./backend
@@ -35,11 +45,17 @@ services:
       - DATABASE_URL=postgresql://gis:password@postgis:5432/gis
       - SECRET_KEY=Bon Voyage
       - ALGORITHM=HS256
+      - MQTT_BROKER_HOST=mosquitto
+      - MQTT_BROKER_PORT=1883
+      - MQTT_TOPIC=transystem/datos_gemelo_digital
+      - ENABLE_MQTT_SIMULATOR=true
     ports:
       - "8000:8000"
     depends_on:
       postgis:
         condition: service_healthy
+      mosquitto:
+        condition: service_started
     networks:
       - transystem_net
 

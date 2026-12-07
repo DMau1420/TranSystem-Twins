@@ -1,39 +1,54 @@
 import asyncio
-import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.database import Base, engine
-from routers import r_auth, r_escenarios, r_proyectos, r_resultados, r_simulacion
-from simulador_vehiculos import iniciar_simulador
+from migrations.run_migrations import run_migrations
+from routers import r_auth, r_escenarios, r_gemelo, r_proyectos, r_resultados, r_simulacion
+from services.gemelo_service import (
+    asegurar_broker_local,
+    detener_broker_local,
+    detener_gemelo_background,
+    iniciar_gemelo_background,
+)
+from simulador_vehiculos import iniciar_simulador_async
 
 Base.metadata.create_all(bind=engine)
-
-logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
-    Ciclo de vida de la aplicación:
-    - Startup : lanza el simulador de vehículos en background.
-    - Shutdown: cancela el simulador limpiamente.
+    Ciclo de vida de la API:
+    - Startup:
+      1. Aplica migraciones SQL pendientes (`backend/migrations/`).
+      2. Levanta un broker Mosquitto local si `localhost:1883` no está activo.
+      3. Inicia el suscriptor MQTT (`gemelo_service`) en background.
+      4. Opcionalmente inicia el simulador MQTT si `ENABLE_MQTT_SIMULATOR=true`.
+    - Shutdown: detiene el simulador, el suscriptor MQTT y el broker hijo local.
     """
-    logger.info(" Iniciando TranSystem Twins API...")
+    run_migrations()
+    broker_proc = asegurar_broker_local()
+    gemelo_client = iniciar_gemelo_background()
 
-    simulador_task = asyncio.create_task(iniciar_simulador())
-    logger.info(" Simulador de vehículos iniciado en background.")
+    simulador_task = None
+    if os.getenv("ENABLE_MQTT_SIMULATOR", "false").lower() in ("1", "true", "yes"):
+        simulador_task = asyncio.create_task(iniciar_simulador_async())
 
-    yield  # La app corre aquí
+    yield
 
-    logger.info(" Apagando simulador de vehículos...")
-    simulador_task.cancel()
-    try:
-        await simulador_task
-    except asyncio.CancelledError:
-        logger.info(" Simulador detenido correctamente.")
+    if simulador_task is not None:
+        simulador_task.cancel()
+        try:
+            await simulador_task
+        except asyncio.CancelledError:
+            pass
+
+    detener_gemelo_background(gemelo_client)
+    detener_broker_local(broker_proc)
 
 
 app = FastAPI(title="TranSystem Twins API", lifespan=lifespan)
@@ -51,6 +66,7 @@ app.include_router(r_proyectos.router)
 app.include_router(r_escenarios.router)
 app.include_router(r_resultados.router)
 app.include_router(r_simulacion.router)
+app.include_router(r_gemelo.router)
 
 
 @app.get("/")
